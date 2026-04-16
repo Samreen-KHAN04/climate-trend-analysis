@@ -10,26 +10,54 @@ st.set_page_config(page_title="Climate Trend Analyzer", layout="wide")
 
 st.title("🌍 Climate Trend Analyzer Dashboard")
 
+# -------------------------------
+# 📁 FILE UPLOAD SECTION
+# -------------------------------
+st.sidebar.header("📂 Upload Dataset")
+
+uploaded_file = st.sidebar.file_uploader("Upload CSV file", type=["csv"])
+
+# Load data function
 @st.cache_data
-def load_data():
+def load_default_data():
     df = pd.read_csv("data/raw/climate.csv")
     df['Date'] = pd.to_datetime(df['Date'])
     return df
 
-df = load_data()
+# Decide which data to use
+if uploaded_file is not None:
+    df = pd.read_csv(uploaded_file)
+    st.success("✅ Custom dataset loaded successfully!")
 
-# Sidebar
+    # Ensure Date column
+    if 'Date' in df.columns:
+        df['Date'] = pd.to_datetime(df['Date'])
+    else:
+        st.error("❌ Uploaded file must contain a 'Date' column")
+        st.stop()
+else:
+    df = load_default_data()
+    st.info("ℹ️ Using default dataset")
+
+# -------------------------------
+# 📅 FILTERS
+# -------------------------------
 st.sidebar.header("Filters")
+
 start_date = st.sidebar.date_input("Start Date", df['Date'].min())
 end_date = st.sidebar.date_input("End Date", df['Date'].max())
 
 filtered_df = df[(df['Date'] >= str(start_date)) & (df['Date'] <= str(end_date))]
 
-# Overview
+# -------------------------------
+# 📊 OVERVIEW
+# -------------------------------
 st.subheader("📊 Dataset Overview")
 st.write(filtered_df.head())
 
-# Function for clean plots
+# -------------------------------
+# 📈 GRAPH FUNCTION
+# -------------------------------
 def plot_graph(data, column, title):
     fig, ax = plt.subplots()
     ax.plot(data['Date'], data[column])
@@ -44,41 +72,66 @@ def plot_graph(data, column, title):
 
     st.pyplot(fig)
 
-# Graphs
-st.subheader("🌡️ Temperature Trend")
-plot_graph(filtered_df, "Temperature", "Temperature Over Time")
+# -------------------------------
+# 🌡️ TEMPERATURE
+# -------------------------------
+if 'Temperature' in filtered_df.columns:
+    st.subheader("🌡️ Temperature Trend")
+    plot_graph(filtered_df, "Temperature", "Temperature Over Time")
 
-st.subheader("🌧️ Rainfall Trend")
-plot_graph(filtered_df, "Rainfall", "Rainfall Over Time")
+# -------------------------------
+# 🌧️ RAINFALL
+# -------------------------------
+if 'Rainfall' in filtered_df.columns:
+    st.subheader("🌧️ Rainfall Trend")
+    plot_graph(filtered_df, "Rainfall", "Rainfall Over Time")
 
-st.subheader("🌍 CO2 Trend")
-plot_graph(filtered_df, "CO2", "CO2 Over Time")
+# -------------------------------
+# 🌍 CO2
+# -------------------------------
+if 'CO2' in filtered_df.columns:
+    st.subheader("🌍 CO2 Trend")
+    plot_graph(filtered_df, "CO2", "CO2 Over Time")
 
-# Correlation
-st.subheader("📌 Correlation")
-fig, ax = plt.subplots()
-sns.heatmap(filtered_df[['Temperature','Rainfall','CO2']].corr(), annot=True, ax=ax)
-st.pyplot(fig)
+# -------------------------------
+# 📌 CORRELATION
+# -------------------------------
+available_cols = [col for col in ['Temperature','Rainfall','CO2'] if col in filtered_df.columns]
 
-# Anomalies
-st.subheader("🚨 Anomalies")
+if len(available_cols) >= 2:
+    st.subheader("📌 Correlation")
+    fig, ax = plt.subplots()
+    sns.heatmap(filtered_df[available_cols].corr(), annot=True, ax=ax)
+    st.pyplot(fig)
 
-mean = filtered_df['Temperature'].mean()
-std = filtered_df['Temperature'].std()
-filtered_df['Anomaly'] = (filtered_df['Temperature'] - mean) > 2 * std
+# -------------------------------
+# 🚨 ANOMALY DETECTION
+# -------------------------------
+if 'Temperature' in filtered_df.columns:
+    st.subheader("🚨 Anomalies")
 
-st.write(filtered_df[filtered_df['Anomaly']][['Date','Temperature','Rainfall']])
+    mean = filtered_df['Temperature'].mean()
+    std = filtered_df['Temperature'].std()
 
-# Forecast
-st.subheader("🔮 Forecast")
+    filtered_df['Anomaly'] = (filtered_df['Temperature'] - mean) > 2 * std
 
-X = np.arange(len(filtered_df)).reshape(-1,1)
-y = filtered_df['Temperature']
+    anomalies = filtered_df[filtered_df['Anomaly']]
 
-model = LinearRegression()
-model.fit(X, y)
+    st.write(anomalies[['Date','Temperature']])
 
-future = np.array([[len(filtered_df)+10]])
-pred = model.predict(future)
+# -------------------------------
+# 🔮 FORECAST
+# -------------------------------
+if 'Temperature' in filtered_df.columns:
+    st.subheader("🔮 Forecast")
 
-st.write(f"Predicted Temperature: {pred[0]:.2f} °C")
+    X = np.arange(len(filtered_df)).reshape(-1,1)
+    y = filtered_df['Temperature']
+
+    model = LinearRegression()
+    model.fit(X, y)
+
+    future = np.array([[len(filtered_df)+10]])
+    pred = model.predict(future)
+
+    st.write(f"📈 Predicted Temperature: {pred[0]:.2f} °C")
